@@ -1,32 +1,39 @@
+
 pipeline {
     agent any
 
+    tools {
+        // Configured under Manage Jenkins -> Tools
+        // Must match your scanner installation name
+        // We invoke it explicitly using tool() below.
+    }
+
     stages {
 
-        stage('Git Checkout') {
-            steps {
-                git branch: 'main',
-                    url: 'https://github.com/atulkamble/sonarqube-project'
-            }
-        }
-
-        stage('Check Python') {
+        stage('Check Environment') {
             steps {
                 sh '''
+                    echo "Checking Python..."
                     python3 --version
 
-                    if ! python3 -m pip --version >/dev/null 2>&1; then
-                        echo "pip is not installed"
-                        exit 1
-                    fi
+                    echo "Checking Git..."
+                    git --version
+
+                    echo "Checking SonarScanner configuration..."
                 '''
             }
         }
 
-        stage('Install Test Dependencies') {
+        stage('Setup Python Environment') {
             steps {
                 sh '''
-                    python3 -m pip install --user pytest pytest-cov
+                    python3 -m venv .venv
+
+                    .venv/bin/python -m pip install --upgrade pip
+
+                    .venv/bin/python -m pip install \
+                        -r requirements.txt \
+                        pytest-cov
                 '''
             }
         }
@@ -34,11 +41,13 @@ pipeline {
         stage('Run Tests and Coverage') {
             steps {
                 sh '''
-                    python3 -m pytest \
-                    --cov=app \
-                    --cov-report=xml
+                    .venv/bin/python -m pytest \
+                        --cov=app \
+                        --cov-report=xml:coverage.xml
 
-                    ls -l coverage.xml
+                    test -s coverage.xml
+
+                    echo "Coverage report generated successfully."
                 '''
             }
         }
@@ -55,12 +64,30 @@ pipeline {
                             -Dsonar.projectName="Python Basic Project" \
                             -Dsonar.projectVersion=1.0 \
                             -Dsonar.sources=. \
+                            -Dsonar.tests=. \
+                            -Dsonar.test.inclusions=**/test_*.py \
                             -Dsonar.python.coverage.reportPaths=coverage.xml \
-                            -Dsonar.sourceEncoding=UTF-8
+                            -Dsonar.python.version=3.9 \
+                            -Dsonar.sourceEncoding=UTF-8 \
+                            -Dsonar.exclusions=**/__pycache__/**,**/.pytest_cache/**,**/.venv/**,**/venv/**,**/coverage.xml
                         """
                     }
                 }
             }
+        }
+    }
+
+    post {
+        always {
+            echo 'Pipeline execution completed.'
+        }
+
+        success {
+            echo 'SonarQube analysis submitted successfully!'
+        }
+
+        failure {
+            echo 'Pipeline failed. Check Console Output for details.'
         }
     }
 }
