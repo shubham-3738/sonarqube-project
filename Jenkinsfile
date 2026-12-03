@@ -2,30 +2,31 @@
 pipeline {
     agent any
 
-    tools {
-        // Configured under Manage Jenkins -> Tools
-        // Must match your scanner installation name
-        // We invoke it explicitly using tool() below.
+    options {
+        timestamps()
+        disableConcurrentBuilds()
     }
 
     stages {
 
         stage('Check Environment') {
             steps {
+                echo 'Checking Jenkins environment...'
+
                 sh '''
-                    echo "Checking Python..."
+                    echo "Python version:"
                     python3 --version
 
-                    echo "Checking Git..."
+                    echo "Git version:"
                     git --version
-
-                    echo "Checking SonarScanner configuration..."
                 '''
             }
         }
 
         stage('Setup Python Environment') {
             steps {
+                echo 'Creating Python virtual environment...'
+
                 sh '''
                     python3 -m venv .venv
 
@@ -40,6 +41,8 @@ pipeline {
 
         stage('Run Tests and Coverage') {
             steps {
+                echo 'Running Python tests...'
+
                 sh '''
                     .venv/bin/python -m pytest \
                         --cov=app \
@@ -58,6 +61,7 @@ pipeline {
                     def scannerHome = tool 'mySonar'
 
                     withSonarQubeEnv('MySonar') {
+
                         sh """
                             ${scannerHome}/bin/sonar-scanner \
                             -Dsonar.projectKey=sonarqube-basic-project \
@@ -69,7 +73,7 @@ pipeline {
                             -Dsonar.python.coverage.reportPaths=coverage.xml \
                             -Dsonar.python.version=3.9 \
                             -Dsonar.sourceEncoding=UTF-8 \
-                            -Dsonar.exclusions=**/__pycache__/**,**/.pytest_cache/**,**/.venv/**,**/venv/**,**/coverage.xml
+                            -Dsonar.exclusions=**/__pycache__/**,**/.pytest_cache/**,**/venv/**,**/.venv/**,**/coverage.xml
                         """
                     }
                 }
@@ -79,15 +83,15 @@ pipeline {
 
     post {
         always {
-            echo 'Pipeline execution completed.'
+            echo 'Jenkins pipeline execution completed.'
         }
 
         success {
-            echo 'SonarQube analysis submitted successfully!'
+            echo 'SUCCESS: SonarQube analysis submitted.'
         }
 
         failure {
-            echo 'Pipeline failed. Check Console Output for details.'
+            echo 'FAILURE: Check Jenkins Console Output.'
         }
     }
 }
